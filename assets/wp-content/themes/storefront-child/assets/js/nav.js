@@ -170,7 +170,9 @@ function mhWidthGuard() {
 			// copy in JavaScript that no language file can reach. Hardcoding
 			// it here is why «Bildirişlər» survived every dictionary sweep on
 			// /ru (found 2026-08-30).
-			var bellLabel = document.querySelector( '.mh-hfb-label' );
+			// App audit 2026-11-22: desk staff have a search entry BEFORE the bell in that bar, so «the first label»
+			// read «Kabinetdə axtar (100)» on the bell — take the bell's own label.
+			var bellLabel = document.querySelector( '.mh-hfb-bell .mh-hfb-label' );
 			var notifText = bellLabel && bellLabel.textContent.trim()
 				? bellLabel.textContent.trim()
 				: 'Bildirişlər';
@@ -184,6 +186,19 @@ function mhWidthGuard() {
 				}
 			} );
 			foot.appendChild( notif );
+
+			// Owner 2026-11-22: the app's settings (notifications, fingerprint) from «Menyu» — the desk's bar in
+			// the app has no «Hesab» tab. Shown only inside the app (.mh-app-only); app.js opens the native screen.
+			var setLabel = document.getElementById( 'mh-app-settings-label' );
+			if ( setLabel && setLabel.textContent.trim() ) {
+				var appSet = document.createElement( 'button' );
+				appSet.type = 'button';
+				appSet.className = 'mh-drawer-appset mh-app-only';
+				appSet.setAttribute( 'data-mh-app-settings', '' );
+				appSet.textContent = '⚙ ' + setLabel.textContent.trim();
+				appSet.addEventListener( 'click', closeDrawer );
+				foot.appendChild( appSet );
+			}
 
 			if ( logout ) {
 				var out = document.createElement( 'a' );
@@ -269,8 +284,11 @@ function mhWidthGuard() {
 	var homeParent = nav.parentNode;
 	var homeNext = nav.nextSibling;
 
+	// Owner 2026-11-27: the compact header (body.mh-compact-head — a crowded header at desktop width,
+	// inc/header-cluster.php) opens the same sheet. Its old dropdown kept the sheet's header and account zone
+	// inside the header row, unstyled: a full-width logo, a bare ✕ and the account links run together.
 	function phone() {
-		return window.matchMedia( '(max-width: 66.4989em)' ).matches;
+		return window.matchMedia( '(max-width: 66.4989em)' ).matches || document.body.classList.contains( 'mh-compact-head' );
 	}
 
 	/* Owner 2026-10-04 (scr 20-27.e): the menu has its OWN body class,
@@ -305,12 +323,25 @@ function mhWidthGuard() {
 			Object.keys( SHEET ).forEach( function ( k ) {
 				nav.style.setProperty( k, SHEET[ k ], 'important' );
 			} );
+			// Owner 2026-11-27: a logged-in staff member's admin bar (z-index 99999; fixed above 600px, at the page top
+			// below) covered the sheet's top row — the logo and the ✕. Start the sheet where the bar ends on screen
+			// (0 once a phone page is scrolled past it); customers, and the app, have no bar.
+			var bar = document.getElementById( 'wpadminbar' );
+			var barEnd = bar && bar.offsetHeight ? Math.round( bar.getBoundingClientRect().bottom ) : 0;
+			if ( barEnd > 0 ) {
+				nav.style.setProperty( 'top', barEnd + 'px', 'important' );
+			}
 		} else {
 			Object.keys( SHEET ).forEach( function ( k ) {
 				nav.style.removeProperty( k );
 			} );
 			if ( nav.parentNode === document.body && homeParent ) {
 				homeParent.insertBefore( nav, homeNext );
+			}
+			// Open, yet the header grew back to the full desktop row (no «Menyu» button there): close it, or the
+			// backdrop — styled at every width since 2026-11-27 — would wait for a click.
+			if ( open ) {
+				closeDrawer();
 			}
 		}
 	}
@@ -324,6 +355,15 @@ function mhWidthGuard() {
 	// Storefront owns the toggle class; watching it beats guessing which of
 	// its handlers ran.
 	new MutationObserver( sync ).observe( mainNav, { attributes: true, attributeFilter: [ 'class' ] } );
+	// header-cluster.php flips mh-compact-head a frame after a resize: re-place an open sheet then too.
+	var wasCompact = document.body.classList.contains( 'mh-compact-head' );
+	new MutationObserver( function () {
+		var compact = document.body.classList.contains( 'mh-compact-head' );
+		if ( compact !== wasCompact ) {
+			wasCompact = compact;
+			sync();
+		}
+	} ).observe( document.body, { attributes: true, attributeFilter: [ 'class' ] } );
 	document.addEventListener( 'keydown', function ( e ) {
 		if ( 'Escape' === e.key && mainNav.classList.contains( 'toggled' ) ) {
 			closeDrawer();
@@ -538,3 +578,71 @@ function mhWidthGuard() {
 		} );
 	}
 } )();
+
+/*
+ * App audit 2026-11-22 (owner «fix everything»): on a phone the round AI button covered the right edge of the cards
+ * under it. It steps aside while the page scrolls and returns when the scrolling stops; an open chat stays.
+ */
+( function () {
+	'use strict';
+	if ( ! window.matchMedia || ! window.addEventListener ) {
+		return;
+	}
+	var timer = 0;
+	window.addEventListener( 'scroll', function () {
+		if ( ! window.matchMedia( '(max-width: 640px)' ).matches ) {
+			return;
+		}
+		var bubbles = document.querySelectorAll( '.mh-ai' );
+		Array.prototype.forEach.call( bubbles, function ( ai ) {
+			if ( ! ai.querySelector( '.mh-ai__panel:not([hidden])' ) ) {
+				ai.classList.add( 'mh-ai--away' );
+			}
+		} );
+		window.clearTimeout( timer );
+		timer = window.setTimeout( function () {
+			Array.prototype.forEach.call( bubbles, function ( ai ) {
+				ai.classList.remove( 'mh-ai--away' );
+			} );
+		}, 700 );
+	}, { passive: true } );
+}() );
+
+/* The AI button rides above the footer (owner 2026-12-01: on desktop it covered «Məxfilik siyasəti» once the footer
+   reached the bottom of the window). While the footer is in view the button is lifted by exactly the overlap, through
+   the --mh-ai-lift variable (style.css applies it with `translate`, so the phone's step-aside `transform` still
+   works). Desktop widths only: on a phone the round button sits clear of the footer links. */
+( function () {
+	var footer = document.querySelector( '#colophon, .site-footer' );
+	var bubbles = document.querySelectorAll( '.mh-ai' );
+	if ( ! footer || ! bubbles.length || ! window.matchMedia ) {
+		return;
+	}
+	var wide = window.matchMedia( '(min-width: 769px)' );
+	var queued = false;
+	function place() {
+		queued = false;
+		var top = footer.getBoundingClientRect().top;
+		Array.prototype.forEach.call( bubbles, function ( ai ) {
+			var lift = 0;
+			if ( wide.matches && ! ai.querySelector( '.mh-ai__panel:not([hidden])' ) ) { // an open chat stays put
+				// Where it sits unlifted: from its CSS `bottom`, never from its live rect, which moves while it slides.
+				var bottom = window.innerHeight - ( parseFloat( window.getComputedStyle( ai ).bottom ) || 0 );
+				lift = Math.max( 0, Math.ceil( bottom - top + 12 ) );
+			}
+			ai.style.setProperty( '--mh-ai-lift', lift + 'px' );
+		} );
+	}
+	function queue() {
+		if ( ! queued ) {
+			queued = true;
+			window.requestAnimationFrame( place );
+		}
+	}
+	window.addEventListener( 'scroll', queue, { passive: true } );
+	window.addEventListener( 'resize', queue );
+	if ( window.ResizeObserver ) {
+		new window.ResizeObserver( queue ).observe( document.body );
+	}
+	place();
+}() );

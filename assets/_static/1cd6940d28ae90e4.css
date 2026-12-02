@@ -5,7 +5,7 @@ Description:  Presentation layer for medihub.az. Design only — no business log
               All business rules live in the medihub-core plugin.
 Author:       Sutura Nova MMC
 Template:     storefront
-Version:      0.83.123
+Version:      0.83.155
 Text Domain:  storefront-child
 */
 
@@ -2805,6 +2805,9 @@ a.mh-staff-card:hover {
 	bottom: 18px;
 	z-index: 99990;
 	font-size: 14px;
+	/* nav.js lifts it above the footer while the footer is in view (owner 2026-12-01). */
+	translate: 0 calc(-1 * var(--mh-ai-lift, 0px));
+	transition: translate .15s ease-out;
 }
 
 /* Round 10 — prominent pill FAB: sparkle-chat icon + label + pulse. */
@@ -3326,10 +3329,22 @@ body.admin-bar .mh-user-chip {
 
 .mh-staff-table thead tr.mh-filter-row th {
 	position: sticky;
-	top: 34px;
+	/* Owner 2026-11-29 («fix the column titles and searches in movements when scrolling down»): a fixed 34px fitted
+	   one-line titles only — the Russian «Передвижения» titles wrap to 60px and the filter row slid over their lower
+	   half. StaffCabinet::sticky_script measures the rows above the filter row into --mh-ft-filter-top. */
+	top: var(--mh-ft-filter-top, 34px);
 	z-index: 3;
 	background: #fff;
 	box-shadow: 0 1px 0 #e2e8f0;
+}
+
+/* A table with a group row above its titles (CRM): the titles row freezes under the group row too. */
+.mh-staff-table thead tr.mh-ft-groups + tr th {
+	position: sticky;
+	top: var(--mh-ft-row2-top, 0px);
+	z-index: 4;
+	background: #f8fafc;
+	box-shadow: 0 1px 0 #cbd5e1;
 }
 
 /* Round 13 — uniform panel section headings. */
@@ -3970,6 +3985,18 @@ body {
 #page {
 	overflow-x: clip;
 	overflow-y: visible;
+	/* Owner 2026-12-01 («huge white space under the footer»): on a short page (a signing result, a login, a near-empty
+	   step) the footer stopped mid-window and the rest stayed white. The page is a column at least one window tall and
+	   the content grows, so the footer sits at the bottom of the window — or below the content on a long page. */
+	display: flex;
+	flex-direction: column;
+	/* 100vh only: on iOS vh is the LARGE viewport and never changes while the browser's toolbar slides; dvh would
+	   re-size the page on every toolbar move and make it jump (the owner's long-standing iPhone complaint). */
+	min-height: 100vh;
+}
+
+#page > .site-content {
+	flex: 1 0 auto;
 }
 
 .col-full {
@@ -5088,6 +5115,24 @@ body:not(.home) .site-main { padding-top: 26px; }
 	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 	gap: 18px;
 	padding: 42px 22px;
+}
+
+/* Owner 2026-12-02 (SEO): the brand page's plain text section under the figures. */
+.mh-brand__intro {
+	max-width: 760px;
+	margin: 0 auto;
+	padding: 8px 22px 36px;
+	font-size: 1.05rem;
+	line-height: 1.7;
+}
+
+.mh-brand__intro h2 {
+	text-wrap: balance;
+	margin: 0 0 14px;
+}
+
+.mh-brand__intro p {
+	margin: 0 0 14px;
 }
 
 .mh-brand__figure {
@@ -8019,10 +8064,25 @@ body:not(.home).woocommerce.post-type-archive-product .site-main {
 
 .mh-usr__refine input[type="search"] {
 	flex: 1;
+	/* A flex item's automatic minimum is its intrinsic (or the parent theme's 100%) width: on a phone the field
+	   kept the whole row and pushed «Axtar» off-screen (owner, app test 2026-11-16). */
+	min-width: 0;
 	padding: 10px 16px;
 	font-size: 1rem;
 	border: 1px solid #cdd9e4;
 	border-radius: 10px;
+}
+
+.mh-usr__refine .mh-brand__cta {
+	flex: none;
+	white-space: nowrap;
+}
+
+@media (max-width: 430px) {
+	.mh-usr__refine .mh-brand__cta {
+		padding-left: 18px;
+		padding-right: 18px;
+	}
 }
 
 /* R38e: rephrase tip under AI search answers */
@@ -9770,7 +9830,11 @@ a.mh-crm-pin {
 }
 
 .mh-scroll--lift .mh-staff-table thead tr.mh-filter-row th {
-	top: calc(var(--mh-sticky-top, 0px) + 34px);
+	top: calc(var(--mh-sticky-top, 0px) + var(--mh-ft-filter-top, 34px));
+}
+
+.mh-scroll--lift .mh-staff-table thead tr.mh-ft-groups + tr th {
+	top: calc(var(--mh-sticky-top, 0px) + var(--mh-ft-row2-top, 0px));
 }
 
 /* R108 - Qiymet cedvelleri: one top bar (company + view dropdowns left,
@@ -10119,6 +10183,7 @@ a.mh-crm-pin {
 /* The sticky header must paint over the rows sliding under it — a
    transparent header would show the data through it. */
 .mh-scroll--lift .mh-staff-table thead tr:first-child th,
+.mh-scroll--lift .mh-staff-table thead tr.mh-ft-groups + tr th,
 .mh-scroll--lift .mh-staff-table thead tr.mh-filter-row th {
 	background-clip: padding-box;
 }
@@ -10581,6 +10646,13 @@ body.mh-sizechart-open { overflow: hidden; }
 .woocommerce-account .woocommerce-MyAccount-content {
 	border-radius: var(--mh-radius) !important;
 	overflow: hidden;
+}
+/* Owner 2026-11-30 («the table titles and filters are not fixed»): overflow:hidden made the content card a scroll box,
+   so every frozen table header (StaffCabinet sticky_script lifts the cage to pin it under the site header) stuck to
+   this card — which never scrolls — and left the screen with the page. clip keeps the same rounded clipping without
+   being a scroll box; a browser without clip keeps hidden. */
+.woocommerce-account .woocommerce-MyAccount-content {
+	overflow: clip;
 }
 
 .woocommerce-account .woocommerce-MyAccount-navigation ul li a {
@@ -12109,11 +12181,12 @@ h3 .mh-badge--cancelled {
 
 @media (max-width: 1100px) {
 	.mh-ord-layout {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.mh-ord-rail {
 		position: static;
+		min-width: 0;
 	}
 }
 
@@ -12662,6 +12735,7 @@ h3 .mh-badge--cancelled {
 	}
 
 	.mh-staff-table thead tr:first-child th,
+	.mh-staff-table thead tr.mh-ft-groups + tr th,
 	.mh-staff-table thead tr.mh-filter-row th {
 		position: static;
 		box-shadow: none;
@@ -13285,6 +13359,14 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 		box-shadow: none !important;
 		border-top: 0 !important;
 	}
+}
+
+/* Owner 2026-11-27 (scr: a full-width logo, a bare ✕ and «İbrahim ƏhmədovİdarəEtmə paneli» run together under
+   the header): the sheet's own chrome — its header, account zone, backdrop and the list once it lives in <body> —
+   applies at EVERY width. The compact header (body.mh-compact-head: a crowded header at desktop width,
+   inc/header-cluster.php) opens the same sheet (nav.js phone()), and these rules sat inside the <66.5em query
+   alone. They match only the sheet's own elements, which exist only in the menu; the phone-only parts (page
+   lock, bottom-sheet bell, footer badge, closed-state geometry) stay in the query. */
 
 	/* --- sheet header --------------------------------------------------- */
 	.mh-drawer-head {
@@ -13421,6 +13503,7 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 		pointer-events: auto;
 	}
 
+@media (max-width: 66.4989em) {
 	body.mh-drawer-open {
 		overflow: hidden;
 	}
@@ -13472,6 +13555,14 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 		font-weight: 700;
 		text-align: center;
 	}
+}
+
+/* The compact header's page lock (mh-drawer-open is shared with other sheets, which stay phone-only). */
+@media (min-width: 66.5em) {
+	body.mh-compact-head.mh-menu-open {
+		overflow: hidden;
+	}
+}
 
 /* The sheet is MOVED to <body> while open (nav.js), so every rule scoped
    under .site-header stopped matching the moment it opened — the list lost
@@ -13554,6 +13645,7 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 		border-left: 0;
 	}
 
+@media (max-width: 66.4989em) {
 /* ---- Owner 2026-08-30 (scr 42/43): header button position + the ✕ ---------
    The «Menyu» button sat left-of-centre with empty space to its right. Cause:
    while CLOSED the .handheld-navigation is not hidden — it is a 167px-wide,
@@ -13579,10 +13671,11 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 	.site-header button.menu-toggle {
 		margin-left: auto !important;
 	}
+}
 
 	/* The ✕ was an ellipse: Storefront's button padding (≈9px × 20px) stretched
 	   it inside a border-radius:50% box. Fixed size, no padding — a small
-	   circle, as approved. */
+	   circle, as approved. (Every width since 2026-11-27, with the chrome above.) */
 	.mh-drawer-x {
 		width: 30px !important;
 		height: 30px !important;
@@ -13595,7 +13688,6 @@ body.mh-compact-head .site-header .main-navigation.toggled .handheld-navigation 
 		background: #eef2f6 !important;
 		color: #64748b !important;
 	}
-}
 
 /* ===========================================================================
    ANBAR SƏHİFƏLƏRİ — the approved system (owner sign-off 2026-08-30)
@@ -15210,6 +15302,16 @@ tr.mh-row-sub>td:first-child::before{content:"↳ ";color:#8895a3}
    «səbət N» tag sits under the number. */
 .mh-reg-num { white-space: nowrap; }
 .mh-reg-chip { display: block; font-size: .78em; color: #6b7785; white-space: nowrap; }
+/* Owner 2026-11-28: the number is a real link (right click → new tab); «Kimdən → Kimə» arrow. */
+.mh-reg-link { color: inherit; text-decoration: none; }
+/* Owner 2026-11-29: every plain cell of an openable row is a real link (right-click «open in new tab») that reads as plain
+   text; on a computer it fills the cell's width so the click target is the cell, on a phone it stays inline in the card. */
+a.mh-row-link, a.mh-row-link:visited, a.mh-row-link:hover { color: inherit !important; text-decoration: none !important; } /* beats «.hentry .entry-content a» */
+@media (min-width: 641px) {
+	a.mh-row-link { display: block; min-height: 1.25em; }
+}
+.mh-reg-link:hover .mh-reg-num, .mh-reg-link:focus-visible .mh-reg-num { text-decoration: underline; color: #1789d6; }
+.mh-reg-arrow { color: #8895a3; font-weight: 600; margin-right: 2px; }
 /* Owner 2026-09-06 (rule A): the delivery-fee invoice line on the order page. */
 .mh-vo__feeinv { display: block; margin-top: 4px; font-size: .92em; color: #4a5561; }
 /* Owner 2026-09-06 (scr 99/100): the administrator's reduced access form. */
@@ -15442,6 +15544,17 @@ tr.mh-grp--thru>td:first-child::after{content:"↳";width:auto;height:auto;margi
 /* Owner 2026-09-08 (scr 50): the customer card's orders wear the register's colours. */
 .mh-crm-row__value .mh-mv-s{margin-right:6px}
 .mh-mv-s--cx{background:#fdf2f8;color:#9d2458;border:1px solid #f5c2dd}
+/* Round 9 (D19): the CRM card's order rows — the chip and the amount wrap as whole pieces (an amount never breaks
+   inside, a long chip wraps its words instead of being cut); on a phone they take their own line under the number. */
+.mh-crm-row--order .mh-crm-row__value{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;overflow-wrap:normal}
+.mh-crm-row--order .mh-crm-row__value .mh-mv-s{margin-right:0;white-space:normal;max-width:100%;border-radius:12px;line-height:1.3}
+.mh-crm-amt{white-space:nowrap}
+@media (max-width: 600px){
+	.mh-crm-row--order{grid-template-columns:minmax(0,1fr) auto}
+	.mh-crm-row--order .mh-crm-row__label{grid-column:1;grid-row:1}
+	.mh-crm-row--order .mh-crm-row__actions{grid-column:2;grid-row:1}
+	.mh-crm-row--order .mh-crm-row__value{grid-column:1 / -1;grid-row:2}
+}
 /* Owner 2026-09-08 (scr 33): the discount column of the rəsmiləşdirmə review. */
 .mh-no-review__table td.mh-no-disc{white-space:nowrap}
 .mh-no-review__table td.mh-no-disc input{padding:4px 6px}
@@ -18480,6 +18593,15 @@ html[lang^='ru'] .woocommerce ul.products li.product .woocommerce-loop-product__
 	background: var(--mh-green-bg);
 	color: #4a7a22;
 	border: 1px solid #cde3b3;
+}
+
+/* Owner 2026-11-28: «the price is for 1 implant, NOT for a pair» — a clear blue note on implant cards. */
+.mh-badges .mh-badge--unit {
+	background: #e8f3fc;
+	color: #0d5e95;
+	border: 1px solid #b9dbf5;
+	font-size: 0.82rem;
+	font-weight: 700;
 }
 
 .mh-badges .mh-badge--preorder {
@@ -21633,4 +21755,358 @@ a.mh-rc-grp:focus-visible,
 	}
 }
 /* ==== End p10 (2026-10-21) ==== */
+
+/* Native shell: always shipped; the injected html class activates these rules. */
+/* Settings/logout/privacy tools are app-only; ordinary web pages keep their layout. */
+.mh-app-only { display: none !important; }
+.mh-app .mh-app-only { display: block !important; }
+/* Both Storefront footer selectors cover the site's footer variants. */
+.mh-app #colophon,
+.mh-app .site-footer { display: none !important; }
+/* Native tabs replace the site's handheld account/search/cart bar. */
+.mh-app .storefront-handheld-footer-bar { display: none !important; }
+/* Google OAuth cannot run inside the embedded WebView. Phone/password remain. */
+.mh-app:not(.mh-app-signin) .mh-idp { display: none !important; }
+/* Google re-authentication for account deletion stays available on the website. */
+.mh-app .mh-account-delete__google { display: none !important; }
+/* The WordPress toolbar is not part of the app's customer/staff navigation. */
+.mh-app #wpadminbar { display: none !important; }
+/* Remove only the hidden admin toolbar's reserved space; keep header geometry. */
+html.mh-app { margin-top: 0 !important; }
+/* The hidden handheld bar no longer needs bottom space. */
+.mh-app body { padding-bottom: 16px !important; }
+/* Keep the three account actions compact without duplicating header controls. */
+.mh-app .mh-app-tools { display: flex !important; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+@media (max-width: 480px) {
+	/* Header cart duplicates the native cart tab (normally already hidden on phones). */
+	.mh-app .site-header .site-header-cart { display: none !important; }
+	/* Store search duplicates Axtar; staff cabinet search has its own class and stays. */
+	.mh-app .site-header .site-search:not(:has(.mh-cabsearch)) { display: none !important; }
+	/* Customer profile chip duplicates Hesab; Menyu and the language sheet stay intact. */
+	.mh-app .site-header .mh-user-chip { display: none !important; }
+}
+/* Staff search lives inside the header actions hidden by the compact layout.
+   Show its uniquely identified fallback only where the original is unavailable. */
+.mh-app-staff-search { display: none; }
+@media (max-width: 66.499em) {
+	.mh-app .mh-app-staff-search { display: block; margin-bottom: 16px; }
+}
+/* The adaptive desktop header can also switch to the same compact layout. */
+.mh-app body.mh-compact-head .mh-app-staff-search { display: block; margin-bottom: 16px; }
+/* Give the fallback's form the available content width. */
+.mh-app-staff-search .mh-cabsearch__form { width: 100%; }
+
+/* ==== App settings entry + short-page canvas (owner 2026-11-17) ==== */
+/* «Tətbiq ayarları» card on the cabinet home: same look as the section cards, full width above the grid. */
+.mh-app .mh-app-settings-card { display: flex !important; width: 100%; margin: 0 0 16px; text-align: left; font: inherit; cursor: pointer; }
+.mh-app-settings-card__icon { background: #eaf5fd; color: #1477bd; }
+.mh-app-settings-card__hint { display: block; color: #66717c; font-size: 14px; line-height: 1.35; margin-top: 2px; }
+.mh-app .mh-app-settings-row { display: block !important; margin: 0 0 20px; }
+/* The touch canvas below short pages is painted midnight for the handheld bar (REG-FIX iphone-1); the app hides that
+   bar, so the canvas must stay the page surface or a dark block appears under short pages. */
+html.mh-app.mh-app { background: var(--mh-surface) !important; }
+
+/* Equal provider controls; bridge 1 keeps both hidden. */
+.mh-idp-buttons{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}.mh-idp.button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;min-width:220px;padding:10px 20px;box-sizing:border-box}.mh-idp--apple.button{background:#000;color:#fff;border:1px solid #000}.mh-app:not(.mh-app-signin) .mh-idp{display:none}
+
+/* Owner 2026-11-17: the white Google-branded sign-in button again (.mh-google-btn above); in a bridge-1 app the provider
+   buttons are hidden, so their wrapper and its divider line go too. */
+.mh-app:not(.mh-app-signin) .mh-idp-buttons { display: none !important; }
+
+/* Owner 2026-11-21: SKU mode + single-qty review */
+/* «SKU əsasında» (implants): the line's list names each product by its code alone — «15726-360 · 63» — so the
+   select no longer needs the «bütöv konfiqurasiya» third of the table; the full label rides on the option's title.
+   Narrow, never wider than its cell, the figures in columns. */
+#mh-no-lines .mh-no-skurow select.mh-no-sku {
+	width: auto;
+	min-width: min(12em, 100%);
+	max-width: min(16em, 100%);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Step 3: «Cəmi ₼» (always the review table's last column) only repeats «Qiymət ₼» while every line is one piece
+   at its own price — staff-new-order.js sets the class then; a second piece or a price change brings it back.
+   The totals below the table are not part of it. */
+#mh-no-review.mh-no-review--single .mh-no-review__table tr > :last-child {
+	display: none;
+}
+
+/* Owner 2026-11-21: the contract block of a first storage handover, the locked list link, a greyed send button. */
+.mh-icra-contract { border-left: 3px solid #e2a019; }
+.mh-icra-block--locked { opacity: .78; }
+.mh-icra-locked { margin: 0 0 .5rem; color: #5b6878; font-weight: 600; }
+.mh-staff-inline-form .button.mh-btn-off,
+.mh-act-send .button.mh-btn-off,
+.button.mh-btn-off[disabled] { background: #e9eef3; color: #8a96a3; border-color: #dfe5ec; cursor: not-allowed; box-shadow: none; }
+
+/* Owner 2026-11-21: the weekly holding summary's table («Müştəri anbarları» → ən uzun saxlayanlar). */
+.mh-holding-digest td { vertical-align: top; }
+.mh-holding-digest td:last-child { font-variant-numeric: tabular-nums; font-size: .92em; line-height: 1.55; }
+.mh-holding-digest details summary { cursor: pointer; color: var(--mh-muted, #5b6878); }
+.mh-holding-digest__late { color: #b03636; }
+
+/* ==========================================================================
+   Owner 2026-11-21: app visual audit — the agent's and the customer's screens at phone width (375 px), in app mode.
+   ========================================================================== */
+
+/* The page fills the screen: a short cabinet page ended in a white band under its grey ground. */
+.mh-app #page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.mh-app #page > #content { flex: 1 0 auto; }
+
+/* App tools row (Tətbiq ayarları · Çıxış · Məxfilik): a quiet outlined button and two muted links that keep off the
+   screen edge — it was a flat grey box and two underlined links running to the edge. */
+.mh-app .mh-app-tools { justify-content: flex-start; gap: 6px 14px; }
+.mh-app .mh-app-tools button { -webkit-appearance: none; appearance: none; margin-right: auto; min-height: 40px; padding: 8px 16px; border: 1.5px solid #cfd8e0; border-radius: 999px; background: #fff; color: #14212b; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.mh-app .mh-app-tools a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 2px; color: #5d6b7a; font-size: 14px; text-decoration: none; }
+/* Staff already have the row above on every cabinet page — the account page's second «Tətbiq ayarları» goes. */
+.mh-app body.mh-staff-user .mh-app-settings-row { display: none !important; }
+
+/* Agent panel tiles: the cabinet's link underline won over the tile's own rule. */
+.mh-agd .mh-agd__tile, .mh-agd .mh-agd__tile:hover, .mh-agd .mh-agd__tile:focus { text-decoration: none !important; }
+.mh-agd .mh-agd__tile b, .mh-agd .mh-agd__tile small { text-decoration: none; }
+
+/* Agent bottom tabs: as many equal columns as there are tabs (four tabs sat in five columns, the right fifth empty). */
+@media (max-width: 820px) {
+	body.mh-staff-user .mh-agtabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+	/* The two main actions side by side at one width; the selection actions full width. */
+	.mh-agd__cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+	.mh-agd__cta .mh-agd__new { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 10px 8px; font-size: 14px; text-align: center; }
+	.mh-agd__selbar .button, .mh-agd__selbar button { flex: 1 1 100%; text-align: center; }
+
+	/* Task card: thumb-sized map / call / WhatsApp buttons; the hint under its button, not beside it. */
+	.mh-agd__links { gap: 8px; margin: 2px 0 10px; }
+	.mh-agd__links .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; font-size: 13.5px; }
+	.mh-agd__act .mh-agd__ok { min-height: 46px; }
+	.mh-agd__act .mh-agd__ok + .mh-muted { display: block; margin-top: 6px; font-size: 12.5px; }
+
+	/* «Aktların imza keçidi — müştəriyə göndər»: the sentence on its own line, the four buttons two by two. */
+	.mh-agd__share .mh-sharerow, .mh-agd__card .mh-sharerow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+	.mh-agd__share .mh-sharerow .button, .mh-agd__card .mh-sharerow .button { display: flex; align-items: center; justify-content: center; min-height: 42px; margin: 0; padding: 8px 10px; text-align: center; }
+
+	/* «Yeni təhvil»: the source / payment choices as tappable chips, a full-size customer list, taller quantity boxes. */
+	.mh-agd__pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+	.mh-agd__pay strong { flex: 0 0 100%; }
+	.mh-agd__pay label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; padding: 4px 14px 4px 10px; border: 1px solid #d5dde5; border-radius: 999px; background: #fff; }
+	.mh-agd__pay input[type="radio"] { width: 18px; height: 18px; margin: 0; flex: none; }
+	.mh-agd select { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #cfd8e0; border-radius: 10px; background-color: #fff; font-size: 16px; }
+	.mh-agd .mh-agd__qty { min-height: 42px; text-align: center; }
+	.mh-agd input[type="checkbox"] { width: 20px; height: 20px; }
+
+	/* Account page: each confirmation number on its own row — the badge and the note wrapped one letter per line. */
+	.mh-phone-numbers__list li { flex-wrap: wrap; row-gap: 6px; }
+	.mh-phone-numbers__list li .mh-badge { white-space: nowrap; }
+	.mh-phone-numbers__list li .mh-muted, .mh-phone-numbers__list li .mh-phone-numbers__pending { flex: 1 1 100%; }
+	.mh-phone-numbers__list li .mh-phone-numbers__form { margin-left: auto; }
+	/* «Giriş üsulları» was a 32 px headline among 18 px section titles. */
+	.mh-linked-accounts h2 { margin: 22px 0 8px; font-size: 1.15rem; line-height: 1.3; }
+}
+
+/* «Saxlanmada»: the return date in one piece, the days left under it. */
+.mh-held-when { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.mh-held-date { white-space: nowrap; }
+.mh-held-when .mh-days-left { white-space: nowrap; font-size: .9em; }
+@media (min-width: 769px) {
+	.mh-held-when { flex-direction: row; align-items: baseline; gap: 6px; }
+}
+
+/* App audit 2026-11-21, touch-ups: the choice chips keep their radio centred (the cabinet's label rule made them
+   blocks); the return tick in «Saxlanmada» is finger-sized. */
+@media (max-width: 640px) {
+	.mh-agd .mh-agd__pay label { display: inline-flex !important; width: auto; }
+	.mh-agd .mh-agd__pay input[type="radio"] { vertical-align: middle; }
+	.mh-held-table .mh-held-check { width: 20px; height: 20px; }
+}
+
+/* ── One bottom bar for staff in the app (owner 2026-11-22) ───────────────────────────────────────────────
+   An app that draws the person's own tabs (html.mh-app-tabs, from its «MediHubTabs» user-agent token) gets the
+   agent's four sections in its native bar, so the site's own agent bar goes. An older app keeps both. */
+html.mh-app-tabs body.mh-staff-user .mh-agtabs { display: none !important; }
+
+/* ── App visual audit, second pass (owner 2026-11-22): sign-in, the desk on a phone, return and usage ──────── */
+
+/* Sign-in: the «və ya» rule stood alone where the app hides the Google button. */
+.mh-app:not(.mh-app-signin) .mh-auth__divider { display: none !important; }
+/* The app tools row: when it needs two lines (Russian), the links sit right, under the button's line. */
+.mh-app .mh-app-tools { justify-content: flex-end; }
+
+/* Password reset: the two buttons touched and both shouted; «back» is the quiet one. */
+.mh-phone-reset form .button { margin: 0 8px 8px 0; }
+.mh-phone-reset form .button.mh-pr-back { background: #fff !important; color: #1a5f9e !important; border: 1.5px solid #cfd8e0 !important; box-shadow: none !important; }
+@media (max-width: 480px) {
+	#mh_pr_id::placeholder { font-size: 13px; }
+}
+
+/* Storage page: «Alınmış məhsullar» and «Əvvəl saxlanmada olanlar» ran off the screen edge on a phone — they now
+   stack like the table above them (shop_table_responsive + data-title, HeldItemsEndpoint). */
+.mh-held-history td { white-space: normal; }
+
+@media (max-width: 640px) {
+	/* Toasts sit at the top on a phone: at the bottom they covered the page's own buttons. */
+	.mh-toasts { top: calc(72px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; left: 12px !important; right: 12px !important; }
+
+	/* «Sifarişiniz qəbul edildi»: the page title and the card under it said the same thing, the title at 40px. */
+	.woocommerce-order-received .entry-header .entry-title { font-size: 24px; line-height: 1.25; }
+
+	/* The desk's handover panel: inputs with an inline min-width ran out of their box; the send buttons touched. */
+	.mh-icra-block input[style*="min-width"], .mh-staff-inline-form input[style*="min-width"] { min-width: 0 !important; width: 100%; max-width: 100%; box-sizing: border-box; }
+	.mh-icra-block form p > .button, .mh-icra-block form p > button { margin: 0 6px 8px 0; }
+
+	/* «Yeni hərəkət», step 2: each line is a card — in the seven-column table the product picker shrank to a sliver.
+	   Owner 2026-11-29 («in iphone mobile view … it's impossible to select serial numbers»): «parametrlər üzrə» mode
+	   is a card too — its parameter selects sit inside the first cell (R91), the row has the same seven cells, and
+	   the sideways table hid qty, price and «Seriya nömrələri» off-screen. Two parameter selects per line there. */
+	#mh-no-lines { display: block; width: 100%; min-width: 0; }
+	#mh-no-lines thead { display: none; }
+	#mh-no-lines tbody { display: block; }
+	#mh-no-lines tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 36px; gap: 8px 12px; align-items: end; padding: 12px; margin: 0 0 10px; border: 1px solid #dfe6ec; border-radius: 12px; background: #fff; }
+	#mh-no-lines tbody tr[hidden] { display: none; }
+	#mh-no-lines tbody td { display: block; width: auto !important; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: 14px; }
+	#mh-no-lines tbody td[data-title]:not(:empty)::before { content: attr(data-title); display: block; margin: 0 0 3px; color: #6b7a88; font-size: 11.5px; font-weight: 600; }
+	#mh-no-lines tbody td:first-child { grid-column: 1 / 3; }
+	#mh-no-lines tbody td:nth-child(2), #mh-no-lines tbody td:nth-child(4) { grid-column: 1; }
+	#mh-no-lines tbody td:nth-child(3), #mh-no-lines tbody td:nth-child(5) { grid-column: 2 / 4; }
+	#mh-no-lines tbody td.mh-no-sn { grid-column: 1 / -1; }
+	#mh-no-lines tbody td:last-child { grid-column: 3; grid-row: 1; justify-self: end; align-self: start; }
+	#mh-no-lines tbody td:last-child::before { display: none !important; }
+	#mh-no-lines tbody td[colspan] { grid-column: 1 / -1 !important; grid-row: auto !important; justify-self: stretch !important; }
+	#mh-no-lines tbody td:empty { display: none; }
+	#mh-no-lines tbody td select, #mh-no-lines tbody td .mh-no-sku { width: 100% !important; max-width: 100% !important; min-width: 0; }
+	#mh-no-lines tbody td input.mh-no-qty { width: 100% !important; min-height: 42px; }
+	#mh-no-lines tfoot, #mh-no-lines tfoot tr:not([hidden]) { display: block; }
+	#mh-no-lines tfoot td { display: inline-block; border: 0 !important; padding: 4px 6px !important; }
+	#mh-no-lines.mh-no-lines--params tbody td .mh-no-paramrow { gap: 6px; }
+	#mh-no-lines.mh-no-lines--params tbody td .mh-no-paramrow select { flex: 0 0 calc(50% - 3px); width: calc(50% - 3px) !important; max-width: none !important; font-size: 14px; min-height: 38px; }
+	#mh-no-lines.mh-no-lines--params tbody td input.mh-no-qty { width: 100% !important; }
+	/* Serial selects big enough for a finger, one under the other with air between them. */
+	#mh-no-lines tbody td.mh-no-sn select { min-height: 40px; font-size: 15px; margin: 0 0 6px; }
+
+	/* Step 3: the review reads as one card per line (seven narrow columns wrapped a product name over ten lines). */
+	.mh-no-review h4 { font-size: 16px; line-height: 1.35; }
+	.mh-no-review__table, .mh-no-review__table tbody { display: block; width: 100%; }
+	.mh-no-review__table thead { display: none; }
+	.mh-no-review__table tbody tr { display: grid; grid-template-columns: 30px repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 12px 0; border-bottom: 1px solid #e3e8ee; }
+	.mh-no-review__table tbody td { display: block; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: 14px; white-space: normal; }
+	.mh-no-review__table tbody td:nth-child(1) { grid-row: 1 / span 4; }
+	.mh-no-review__table tbody td:nth-child(2) { grid-column: 2 / -1; font-weight: 700; }
+	.mh-no-review__table tbody td:nth-child(3) { grid-column: 2 / -1; color: #5d6b7a; font-size: 13px; }
+	.mh-no-review__table tbody td:nth-child(n+4)::before { content: attr(data-title); display: block; color: #6b7a88; font-size: 11.5px; font-weight: 600; }
+	/* Round 10 (X6): the company / category takes the card's whole width — in a third of it, one word per line. */
+	.mh-no-review__table tbody td:nth-child(4) { grid-column: 2 / -1; }
+
+	/* The handover panel's «Tərkib»: the same card, without the tick. */
+	.mh-icra-goods__table, .mh-icra-goods__table tbody { display: block; width: 100%; min-width: 0; }
+	.mh-icra-goods__table thead { display: none; }
+	.mh-icra-goods__table tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid #e3e8ee; }
+	.mh-icra-goods__table tbody td { display: block; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: 14px; white-space: normal; }
+	.mh-icra-goods__table tbody td:nth-child(1) { grid-column: 1 / -1; font-weight: 700; }
+	.mh-icra-goods__table tbody td:nth-child(2) { grid-column: 1 / -1; color: #5d6b7a; font-size: 13px; }
+	.mh-icra-goods__table tbody td:nth-child(n+3)::before { content: attr(data-title); display: block; color: #6b7a88; font-size: 11.5px; font-weight: 600; }
+}
+
+/* ── One main-action colour (owner 2026-11-22: «blue for every main action, also on confirmation pages; green only as
+   the "done" mark»). Four colours led today: blue, teal «Təsdiqlə», purple «Ehtiyatımı artır», olive «Ödə». ───────── */
+.mh-agd__new { background: var(--mh-blue) !important; border-color: var(--mh-blue) !important; }
+.mh-agd__new:hover, .mh-agd__new:focus { background: var(--mh-blue-dark) !important; border-color: var(--mh-blue-dark) !important; }
+/* The agent's second action is the quiet one. */
+.mh-agd__new--alt { background: #fff !important; border: 2px solid var(--mh-blue) !important; color: var(--mh-blue-dark) !important; box-shadow: none !important; }
+.mh-agd__new--alt:hover, .mh-agd__new--alt:focus { background: var(--mh-accent-bg) !important; border-color: var(--mh-blue-dark) !important; }
+.mh-sign-btn, .mh-contract .button.mh-sign-btn, .mh-auth .button.mh-sign-btn, .mh-contract-banner .button.mh-contract-banner__btn { background: var(--mh-blue); }
+.mh-sign-btn:hover, .mh-contract .button.mh-sign-btn:hover, .mh-auth .button.mh-sign-btn:hover, .mh-contract-banner .button.mh-contract-banner__btn:hover { background: var(--mh-blue-dark); color: #fff; }
+.mh-auth__code--sign { border-color: var(--mh-blue) !important; }
+.woocommerce .mh-btn--ok, .mh-btn--ok { background: #1789d6; color: #fff; }
+.woocommerce .mh-btn--ok:hover, .mh-btn--ok:hover { background: #0f6aa8; color: #fff; }
+.mh-ty__paybtn { background: var(--mh-blue) !important; border-color: var(--mh-blue) !important; }
+.mh-ty__paybtn:hover, .mh-ty__paybtn:focus { background: var(--mh-blue-dark) !important; border-color: var(--mh-blue-dark) !important; }
+/* «Sifarişiniz qəbul edildi»: while «Ödə» is there, it is the main action and «Sifarişlərimə keç» the quiet one. */
+.mh-ty__actbar:has(.mh-ty__paybtn) .mh-vo__pay:not(.mh-ty__paybtn) { background: #fff !important; color: var(--mh-blue-dark) !important; border: 2px solid var(--mh-blue) !important; box-shadow: none !important; }
+
+/* ── «Menyu»: the app's settings entry (owner 2026-11-22; the desk's bar in the app has no «Hesab» tab) ── */
+.mh-drawer-appset { width: 100%; padding: 11px 8px; border: 0; border-radius: 10px; background: none; color: #0f172a; font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+
+/* ── The round AI button on a phone (owner 2026-11-22 «fix everything») ── */
+@media (max-width: 640px) {
+	/* It steps aside while the page scrolls (nav.js) and comes back when the scrolling stops. */
+	.mh-ai { transition: transform .2s ease, opacity .2s ease; }
+	.mh-ai.mh-ai--away { transform: translateX(96px); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 768px) {
+	/* Inside the app the site's phone bar is hidden for good (also on the pages that re-show it on the website), so
+	   the button and a page's action bar sit at the bottom instead of 68–86 px above nothing. Only in an app that
+	   draws the person's own tabs: an older app still shows the site's agent bar down there. */
+	html.mh-app body .storefront-handheld-footer-bar { display: none !important; }
+	html.mh-app-tabs .mh-ai, html.mh-app-tabs body.mh-compact-head .mh-ai { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+	html.mh-app-tabs .mh-vo__actbar { bottom: 0; }
+	html.mh-app-tabs .mh-vo { padding-bottom: 96px; }
+	/* The last card of a long page can be scrolled clear of the button. */
+	html.mh-app-tabs body:has(.mh-ai) #page { padding-bottom: 72px; box-sizing: border-box; }
+}
+
+/* ------------------------------------------------------------------ «Vizit» (owner 2026-11-28, 0.8.370)
+   One visit by the agent (or the desk) to a surgeon = one link + one SMS code. Builder (A), preview (B), the visit's
+   card (C) — phone-first; chips are radio inputs, so the form works without its script. */
+.mh-vz{max-width:720px}
+.mh-vz__crumb{margin:0 0 10px;font-size:13px}
+.mh-vz__head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:0 0 12px}
+.mh-vz__head b{font-size:17px}
+.mh-vz__head small{flex-basis:100%}
+.mh-vz__note{flex-basis:100%;background:#fff7e6;border:1px solid #f0d29a;border-radius:10px;padding:8px 11px;font-size:14px;margin:6px 0 0}
+.mh-vz__start{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.mh-vz__row{display:block;border:1px solid #dde4ea;border-left:4px solid #1789d6;border-radius:10px;padding:10px 12px;margin:6px 0;background:#fff;color:#13212f;text-decoration:none}
+.mh-vz__row:hover{background:#f4f9fe}
+.mh-vz__st{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:#e3f1fb;color:#0d5e95}
+.mh-vz__st--warn,.mh-vz__st--correction{background:#fdf2df;color:#8a5200}
+.mh-vz__st--signed{background:#e3f5ea;color:#1e7e34}
+.mh-vz__st--cancelled{background:#eef1f4;color:#5b6b7b}
+.mh-vz__grp{border:1px solid #d8e1e9;border-radius:14px;overflow:hidden;margin:0 0 12px;background:#fff}
+.mh-vz__grp-h{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;background:#eaf0f5;font-size:13px;font-weight:700}
+.mh-vz__grp-h span{color:#5b6b7b;font-weight:500}
+.mh-vz__ln{padding:10px 12px;border-top:1px solid #e6ecf1;display:flex;flex-direction:column;gap:8px}
+.mh-vz__ln:first-of-type{border-top:0}
+.mh-vz__ln.is-locked{opacity:.6}
+.mh-vz__ln-t{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.mh-vz__ln-t small{display:block;color:#5b6b7b;font-size:12.5px}
+.mh-vz__pr{white-space:nowrap;font-variant-numeric:tabular-nums}
+.mh-vz__lock{color:#8a5200}
+.mh-vz__chips{display:flex;flex-wrap:wrap;gap:6px}
+.mh-vz__chip input,.mh-vz__pill input{position:absolute;opacity:0;width:1px;height:1px}
+.mh-vz__chip span,.mh-vz__pill span{display:inline-block;font-size:13px;font-weight:700;border:1px solid #d8e1e9;border-radius:999px;padding:6px 12px;color:#5b6b7b;background:#fff;cursor:pointer}
+.mh-vz__chip input:focus-visible+span,.mh-vz__pill input:focus-visible+span{outline:2px solid #1789d6;outline-offset:2px}
+.mh-vz__chip--keep input:checked+span{background:#edf1f5;color:#45556a;border-color:#5f6f80}
+.mh-vz__chip--ret input:checked+span{background:#f1eafb;color:#6a3fb5;border-color:#7b4fc4}
+.mh-vz__chip--use input:checked+span{background:#fdf2df;color:#8a5200;border-color:#b36b00}
+.mh-vz__pill input:checked+span{background:#e3f1fb;color:#0d5e95;border-color:#1789d6}
+.mh-vz__dest,.mh-vz__qty{font-size:13px;color:#5b6b7b;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mh-vz__qty input{width:70px}
+.mh-vz__dest[hidden],.mh-vz__qty[hidden]{display:none}
+.mh-vz__add{border:1px dashed #1e8a4f;border-radius:12px;padding:8px 10px;margin:0 0 12px;background:#fff}
+.mh-vz__add summary{cursor:pointer;font-weight:700;color:#1e8a4f}
+.mh-vz__ln--add{border-top:1px solid #e6ecf1}
+.mh-vz__ln--add .mh-vz__ln-t{align-items:center}
+.mh-vz__addq{width:70px}
+.mh-vz__wh{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mh-vz__wh input[type=text]{flex:1 1 160px}
+.mh-vz__wh input[type=number]{width:80px}
+.mh-vz__sticky{position:sticky;bottom:0;background:#fff;border:1px solid #d8e1e9;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 18px rgba(19,33,47,.08);z-index:5}
+.mh-vz__pay{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:#5b6b7b}
+.mh-vz__tot{font-size:13px;color:#13212f;font-variant-numeric:tabular-nums}
+.mh-vz__go{width:100%;text-align:center;font-weight:800!important;font-size:16px!important;padding:12px!important;border-radius:12px!important}
+.mh-vz__sum{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.mh-vz__srow{border:1px solid #d8e1e9;border-left-width:5px;border-radius:10px;padding:9px 12px;background:#fff;font-size:14px}
+.mh-vz__srow--ret{border-left-color:#7b4fc4}.mh-vz__srow--use{border-left-color:#b36b00}.mh-vz__srow--add{border-left-color:#1e8a4f}.mh-vz__srow--keep{border-left-color:#5f6f80}
+.mh-vz__papers{border:1px solid #d8e1e9;border-radius:12px;padding:10px 12px;background:#fff;margin:0 0 12px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.mh-vz__paper{display:flex;flex-direction:column;border-top:1px dashed #e6ecf1;padding-top:6px}
+.mh-vz__paper small{color:#5b6b7b}
+.mh-vz__paper.is-bad{color:#b32d2e}
+.mh-vz__actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.mh-vz__inline{display:inline-block;margin:0 6px 6px 0}
+.mh-vz__send{border:1px solid #bcdcf3;background:#f4f9fe;border-radius:12px;padding:10px 12px;margin:0 0 12px}
+.mh-vz__danger{color:#b32d2e!important;border-color:#e9b4b0!important}
+.mh-vz__done{background:#edf7ee;color:#1e7e34;border-radius:10px;padding:10px 12px}
+.mh-vz__carry{border:1px solid #d8e1e9;border-left:5px solid #7b4fc4;border-radius:10px;padding:10px 12px;background:#fff;margin:0 0 12px}
+.mh-vz__hist{font-size:13px;margin:10px 0}
+.mh-vz__agent select{max-width:260px}
+@media (max-width:640px){.mh-vz__actions .button,.mh-vz__inline,.mh-vz__inline .button{width:100%;text-align:center}}
 .header-widget-region .widget_brand_thumbnails ul.brand-thumbnails{text-align:center}.header-widget-region .widget_brand_thumbnails ul.brand-thumbnails::before,.header-widget-region .widget_brand_thumbnails ul.brand-thumbnails::after{content:"";display:table}.header-widget-region .widget_brand_thumbnails ul.brand-thumbnails::after{clear:both}.header-widget-region .widget_brand_thumbnails ul.brand-thumbnails li{display:inline-block;width:auto !important;float:none !important;margin-bottom:0 !important}.header-widget-region .widget_brand_thumbnails ul.brand-thumbnails li img{max-height:16px;width:auto;display:block}.widget_brand_nav ul li .count{float:right}.tax-product_brand .woocommerce-products-header{display:flex;flex-direction:column;margin:0 0 2.2906835em;text-align:center}.tax-product_brand .woocommerce-products-header .brand-thumbnail{margin:0 0 1em;width:auto;max-height:2.2906835em;align-self:center;order:1}.tax-product_brand .woocommerce-products-header .woocommerce-products-header__title,.tax-product_brand .woocommerce-products-header .term-description{order:2}div#brands_a_z::before,div#brands_a_z::after{content:"";display:table}div#brands_a_z::after{clear:both}div#brands_a_z ul.brands_index{margin-left:0;padding:0}div#brands_a_z ul.brands_index li{float:none;display:inline-block;margin:0 .3342343017em .2360828548em 0;padding:0;text-transform:uppercase}div#brands_a_z ul.brands_index li a,div#brands_a_z ul.brands_index li span{float:none;display:block;border:0;padding:.3819820591em;min-width:1.618em;text-align:center;background-color:#eee;color:#43454b;line-height:1}div#brands_a_z ul.brands_index li span{opacity:.3}div#brands_a_z h3{text-transform:uppercase}div#brands_a_z a.top{padding:.6180469716em;background-color:#eee;color:#43454b;border:0;line-height:1}div#brands_a_z ul.brands{margin-left:0;list-style-position:inside}div#brands_a_z ul.brands li{margin:0 0 .3819820591em;padding:0 0 .3819820591em;border-bottom:1px solid rgba(0,0,0,.05)}.storefront-wc-brands-single-product{margin:0 0 .5407911001em}.storefront-wc-brands-single-product img{max-height:2.2906835em}@media(min-width: 768px){div#brands_a_z ul.brands_index{width:21.7391304348%;float:left;margin-right:4.347826087%;transition:all .5s ease}div#brands_a_z h3{width:73.9130434783%;float:right;margin-right:0;clear:right;text-transform:uppercase}div#brands_a_z h3:first-of-type{margin-top:0}div#brands_a_z a.top{clear:right}div#brands_a_z ul.brands{width:73.9130434783%;float:right;margin-right:0;clear:right}}

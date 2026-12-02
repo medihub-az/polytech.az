@@ -449,6 +449,16 @@
 	margin: 22px 0 6px;
 }
 
+/* Owner 2026-12-02: every article ends with the medical-opinion line. */
+.mh-acc__opinion {
+	margin: 18px 0 4px;
+	padding-top: 12px;
+	border-top: 1px solid #e6ebf0;
+	font-size: 0.84rem;
+	line-height: 1.5;
+	color: #5b6770;
+}
+
 .mh-acc__close {
 	display: inline-block;
 	margin-top: 10px;
